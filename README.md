@@ -1,0 +1,43 @@
+# PokeCanada restock bot
+
+Checks Canadian card shops and posts to Discord when a sealed Pokémon product comes back in stock or is newly listed. It only posts alerts. It never adds to cart or buys.
+
+## 1. Make the Discord webhook
+
+In Discord: **#restock-alerts > Edit Channel > Integrations > Webhooks > New Webhook > Copy Webhook URL**.
+
+Treat that URL like a password: anyone who has it can post in the channel. Never put it in a file you upload. If it leaks, delete the webhook and make a new one.
+
+## 2A. Try it on GitHub
+
+1. Create a **public** repository and upload everything here, including the `.github` folder. (Public repositories get free Actions minutes. The webhook stays hidden because it is stored as a secret.)
+2. Go to **Settings > Secrets and variables > Actions > New repository secret**. Name it `DISCORD_WEBHOOK_URL` and paste the webhook URL.
+3. Go to **Actions > Restock check > Run workflow**, tick **Only send a test message**, and run it. A test message should appear in Discord.
+4. Run it again without the tick. This first check learns what is in stock now and posts nothing.
+
+It is then scheduled for every 10 minutes, but GitHub can run scheduled jobs late, sometimes by hours. GitHub's terms also limit Actions to work related to the repository's software, so use this to try the bot, not to run it long term.
+
+## 2B. Run it on an always-on computer (recommended)
+
+Works on a spare PC, Raspberry Pi or small server with Python 3.9 or newer.
+
+1. Create a file named `.env` in this folder containing `DISCORD_WEBHOOK_URL=` followed by your webhook URL.
+2. Test: `python monitor.py --test`
+3. Run: `python monitor.py --loop`
+
+It checks every 5 minutes for as long as it is running. Turn off the GitHub schedule first (**Actions > Restock check > ... > Disable workflow**) or you will get double alerts.
+
+## Settings (`config.json`)
+
+| Setting | What it does |
+|---|---|
+| `shops` | Shops to watch. Works with Shopify shops: open a collection, add `/products.json` to the address, and if you see data, it works. |
+| `filters` | A title must contain one `include` word and no `exclude` words. |
+| `required_tag` | Optional, per shop. Only watch products with this shop tag. Useful for shops that sell several games. |
+| `ping_role_id` | Role to ping, such as `"123456789"`. Leave empty for no pings. |
+| `cooldown_minutes` | Minimum time between alerts for the same product. |
+| `max_alerts_per_run` | Limit per check. Extra alerts wait for the next one. |
+
+Preview without posting: `python monitor.py --dry-run`
+
+Check each shop's terms, or ask them first, and keep the interval at 5 minutes or more.
