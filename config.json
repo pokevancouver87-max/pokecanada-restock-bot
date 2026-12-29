@@ -2,6 +2,7 @@
   "interval_minutes": 5,
   "cooldown_minutes": 60,
   "max_alerts_per_run": 20,
+  "max_price": 250,
   "ping_role_id": "1587578153541435493",
   "filters": {
     "include": ["elite trainer box", "elite trainer boxes", "etb", "booster box", "booster boxes", "booster bundle", "booster display", "ultra-premium", "ultra premium", "upc", "tin", "blister", "collection", "build & battle"],

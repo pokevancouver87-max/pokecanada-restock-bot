@@ -83,7 +83,7 @@ def wanted(product, filters, required_tag=""):
     return not has_word(title, filters.get("exclude", []))
 
 
-def find_alerts(shop, products, filters, seen, now, cooldown):
+def find_alerts(shop, products, filters, seen, now, cooldown, max_price=0):
     """Compare a shop with its saved state. Returns (alerts, quiet_updates)."""
     first_run = not seen
     alerts, updates = [], {}
@@ -94,10 +94,12 @@ def find_alerts(shop, products, filters, seen, now, cooldown):
         old = seen.get(pid)
         prices = [float(v["price"]) for v in p["variants"] if v.get("available")]
         entry = {"in_stock": bool(prices), "alerted": (old or {}).get("alerted", 0)}
-        if prices and not first_run and not (old and old["in_stock"]):
+        # Too expensive to alert on, but still remembered as in stock.
+        affordable = [x for x in prices if not max_price or x <= max_price]
+        if affordable and not first_run and not (old and old["in_stock"]):
             if now - entry["alerted"] >= cooldown:
                 entry["alerted"] = int(now)
-                alerts.append({"pid": pid, "entry": entry, "embed": embed(shop, p, prices, old is None)})
+                alerts.append({"pid": pid, "entry": entry, "embed": embed(shop, p, affordable, old is None)})
                 continue
         if entry != old:
             updates[pid] = entry
@@ -165,7 +167,8 @@ def check_all(config, state, url, dry_run):
         read_ok += 1
         seen = state.setdefault(shop["collection_url"], {})
         first = not seen
-        alerts, updates = find_alerts(shop, products, config.get("filters", {}), seen, now, cooldown)
+        alerts, updates = find_alerts(shop, products, config.get("filters", {}), seen, now, cooldown,
+                                      config.get("max_price", 0))
         seen.update(updates)
         log(f"{shop['name']}: {len(products)} products, {len(alerts)} alerts"
             + (" (first check: learning current stock)" if first else ""))

@@ -35,6 +35,7 @@ It checks every 5 minutes for as long as it is running. Turn off the GitHub sche
 | `filters` | A title must contain one `include` word and no `exclude` words. |
 | `required_tag` | Optional, per shop. Only watch products with this shop tag. Useful for shops that sell several games. |
 | `ping_role_id` | Role to ping, such as `"123456789"`. Leave empty for no pings. |
+| `max_price` | No alerts for products above this price in CAD. Use `0` for no limit. |
 | `cooldown_minutes` | Minimum time between alerts for the same product. |
 | `max_alerts_per_run` | Limit per check. Extra alerts wait for the next one. |
 
