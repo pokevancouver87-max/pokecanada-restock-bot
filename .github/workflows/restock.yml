@@ -19,7 +19,8 @@ jobs:
     env:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with: {ref: main}
       - name: Send test message
         if: ${{ inputs.test }}
         run: python3 monitor.py --test
