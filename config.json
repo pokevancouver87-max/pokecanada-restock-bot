@@ -5,19 +5,26 @@
   "max_price": 0,
   "ping_role_id": "1587578153541435493",
   "filters": {
-    "include": ["elite trainer box", "elite trainer boxes", "etb", "booster box", "booster boxes", "booster bundle", "booster display", "ultra-premium", "ultra premium", "upc", "tin", "blister", "collection", "build & battle"],
+    "include": ["elite trainer box", "elite trainer boxes", "etb", "booster box", "booster boxes", "booster bundle", "booster display", "ultra-premium", "ultra premium", "upc", "tin", "blister", "collection", "build & battle", "ex box", "ex boxes"],
     "exclude": ["protector", "sleeves", "portfolio", "damaged", "torn", "japanese", "jp", "korean", "chinese", "case", "graded", "psa", "mystery"]
   },
   "shops": [
-    {"name": "Royal Card Shop (Vancouver)", "collection_url": "https://royalcardshop.com/collections/sealed"},
-    {"name": "Vaulted Icons (Vancouver)", "collection_url": "https://vaultedicons.com/collections/pokemon-cards"},
+    {"name": "Rain City Games (Vancouver)", "collection_url": "https://www.raincity.games/collections/pokemon"},
+    {"name": "West Coast Hobbies (Vancouver)", "collection_url": "https://westcoast-hobbies.com/collections/pokemon", "required_type": "Pokemon Sealed"},
+    {"name": "Mancave Hobbies (Vancouver)", "collection_url": "https://mancavehobbies.ca/collections/pokemon"},
     {"name": "Captured! Cards (Burnaby)", "collection_url": "https://capturedcards.com/collections/pokemon-sealed-product"},
+    {"name": "Pastime Sports & Games (Metro Vancouver)", "collection_url": "https://pastimesports.ca/collections/pokemon-cards"},
     {"name": "Vancity CJ (Richmond)", "collection_url": "https://vancitycj.com/collections/sealed-product"},
+    {"name": "Team Collectors (Richmond)", "collection_url": "https://teamcollectors.com/collections/pokemon-sealed-eng-canada"},
+    {"name": "The Drop Card Shop (Richmond)", "collection_url": "https://www.thedropcardshop.com/collections/sealed", "required_type": "Pokemon Sealed"},
     {"name": "Draw For Turn (Richmond)", "collection_url": "https://drawforturn.ca/collections/all-sealed-no-preorders", "required_tag": "pokemon sealed"},
-    {"name": "Vancity TCG", "collection_url": "https://www.vancitytcg.ca/collections/pokemon-sealed"},
-    {"name": "Hobbiesville", "collection_url": "https://hobbiesville.com/collections/pokemon-elite-trainer-boxes"},
-    {"name": "Top Shelf", "collection_url": "https://topshelfco.ca/collections/pokemon-booster-boxes"},
-    {"name": "Remi Card Trader", "collection_url": "https://remicardtrader.ca/collections/cartes-pokemon"},
-    {"name": "Cardboard Memories", "collection_url": "https://www.cardboardmemories.ca/collections/pokemon"}
+    {"name": "Gen2 Cards (Richmond)", "collection_url": "https://gen2cards.com/collections/pokemon-sealed-product"},
+    {"name": "House of Cards (Abbotsford)", "collection_url": "https://houseofcards.ca/collections/pokemon-tins-box-sets"},
+    {"name": "House of Cards booster boxes (Abbotsford)", "collection_url": "https://houseofcards.ca/collections/pokemon-booster-boxes", "match_type": true},
+    {"name": "Vancity TCG (Abbotsford)", "collection_url": "https://www.vancitytcg.ca/collections/pokemon-sealed"},
+    {"name": "Desert City Games (Kamloops)", "collection_url": "https://www.desertcitygamestcg.ca/collections/pokemon-sealed-products", "match_type": true},
+    {"name": "The Poke Office (Kamloops)", "collection_url": "https://www.thepokeoffice.com/collections/sealed"},
+    {"name": "Okanagan Card Quest (Kelowna)", "collection_url": "https://okanagancardquest.com/collections/sealed-pokemon"},
+    {"name": "Tabletop Depot (Kelowna)", "collection_url": "https://tabletopdepot.ca/collections/pokemon"}
   ]
 }

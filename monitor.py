@@ -10,6 +10,7 @@ Needs Python 3.9+ and nothing else. The webhook URL is read from the
 DISCORD_WEBHOOK_URL environment variable or a local .env file.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -22,7 +23,8 @@ from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 USER_AGENT = "PokeCanadaRestockBot/1.0"
-PAGE_SIZE, MAX_PAGES = 250, 12
+PAGE_SIZE, MAX_PAGES = 250, 16
+MATCH_VERSION = 2  # raise this when the matching rules below change
 EMBEDS_PER_MESSAGE = 10
 
 
@@ -55,7 +57,7 @@ def webhook_url():
 
 
 def fetch_products(shop):
-    """Return every product in a shop collection. Raises if any page fails."""
+    """Return (products, complete) for a shop collection. Raises if any page fails."""
     products = []
     for page in range(1, MAX_PAGES + 1):
         url = f"{shop['collection_url'].rstrip('/')}/products.json?limit={PAGE_SIZE}&page={page}"
@@ -64,39 +66,65 @@ def fetch_products(shop):
             batch = json.load(r)["products"]
         products += batch
         if len(batch) < PAGE_SIZE:
-            break
+            return products, True
         time.sleep(1)
-    return products
+    return products, False
 
 
 def has_word(title, words):
-    """Whole-word match, so "tin" does not match "Destined". Allows a plural s."""
-    return any(re.search(rf"(?<!\w){re.escape(w)}s?(?!\w)", title, re.I) for w in words)
+    """Whole-word match, so "tin" does not match "Destined". Allows a plural s.
+
+    A word after a slash is ignored, so "Booster Box/Case" still counts as a box.
+    """
+    return any(re.search(rf"(?<![\w/]){re.escape(w)}s?(?!\w)", title, re.I) for w in words)
 
 
-def wanted(product, filters, required_tag=""):
-    if required_tag and required_tag.lower() not in [t.lower() for t in product.get("tags", [])]:
+def wanted(product, filters, shop):
+    tag, kind = shop.get("required_tag", "").lower(), (product.get("product_type") or "")
+    if tag and tag not in [t.lower() for t in product.get("tags", [])]:
+        return False
+    if shop.get("required_type") and shop["required_type"].lower() != kind.lower():
         return False
     title, include = product["title"], filters.get("include", [])
-    if include and not has_word(title, include):
+    text = f"{title} | {kind}" if shop.get("match_type") else title
+    if include and not has_word(text, include):
         return False
     return not has_word(title, filters.get("exclude", []))
 
 
-def find_alerts(shop, products, filters, seen, now, cooldown, max_price=0):
+def stock_prices(product):
+    """Prices of in-stock options, ignoring single packs sold in the same listing as a box."""
+    variants = product["variants"]
+    if len(variants) > 1:
+        variants = [v for v in variants
+                    if not re.search(r"(?<!\d[ -])\bpacks?\b", v.get("title") or "", re.I)]
+    return [float(v["price"]) for v in variants if v.get("available")]
+
+
+def mark_missing(products, seen):
+    """Some shops remove sold-out items. Missing from two checks in a row means sold out."""
+    present = {str(p["id"]) for p in products}
+    for pid, old in seen.items():
+        if old["in_stock"] and pid not in present:
+            old["missed"] = old.get("missed", 0) + 1
+            if old["missed"] >= 2:
+                old["in_stock"] = False
+                del old["missed"]
+
+
+def find_alerts(shop, products, filters, seen, now, cooldown, max_price=0, learn=False):
     """Compare a shop with its saved state. Returns (alerts, quiet_updates)."""
-    first_run = not seen
     alerts, updates = [], {}
     for p in products:
-        if not wanted(p, filters, shop.get("required_tag", "")):
+        if not wanted(p, filters, shop):
             continue
         pid = str(p["id"])
         old = seen.get(pid)
-        prices = [float(v["price"]) for v in p["variants"] if v.get("available")]
+        prices = stock_prices(p)
         entry = {"in_stock": bool(prices), "alerted": (old or {}).get("alerted", 0)}
         # Too expensive to alert on, but still remembered as in stock.
         affordable = [x for x in prices if not max_price or x <= max_price]
-        if affordable and not first_run and not (old and old["in_stock"]):
+        if affordable and not (old is None and learn) and not (old and old["in_stock"]):
             if now - entry["alerted"] >= cooldown:
                 entry["alerted"] = int(now)
                 alerts.append({"pid": pid, "entry": entry, "embed": embed(shop, p, affordable, old is None)})
@@ -158,20 +186,31 @@ def check_all(config, state, url, dry_run):
     budget = config.get("max_alerts_per_run", 20)
     read_ok = send_ok = 0
     send_failed = False
+    urls = {shop["collection_url"] for shop in config["shops"]}
+    for key in [k for k in state if k != "_rules" and k not in urls]:
+        del state[key]  # shop was removed from config.json
+        state.get("_rules", {}).pop(key, None)
     for shop in config["shops"]:
         try:
-            products = fetch_products(shop)
+            products, complete = fetch_products(shop)
         except Exception as e:  # one broken shop must not stop the others
             log(f"{shop['name']}: skipped, could not read the feed ({type(e).__name__}: {e})")
             continue
         read_ok += 1
-        seen = state.setdefault(shop["collection_url"], {})
-        first = not seen
-        alerts, updates = find_alerts(shop, products, config.get("filters", {}), seen, now, cooldown,
-                                      config.get("max_price", 0))
+        key, filters = shop["collection_url"], config.get("filters", {})
+        seen = state.setdefault(key, {})
+        # New shop or changed filters: record what is there now without alerting on it.
+        rules = json.dumps([MATCH_VERSION, filters, shop], sort_keys=True)
+        rules = hashlib.sha256(rules.encode()).hexdigest()[:12]
+        learn = state.setdefault("_rules", {}).get(key) != rules
+        if complete and products:
+            mark_missing(products, seen)
+        alerts, updates = find_alerts(shop, products, filters, seen, now, cooldown,
+                                      config.get("max_price", 0), learn)
         seen.update(updates)
+        state["_rules"][key] = rules
         log(f"{shop['name']}: {len(products)} products, {len(alerts)} alerts"
-            + (" (first check: learning current stock)" if first else ""))
+            + (" (new shop or settings: learning current stock)" if learn else ""))
         batch_all, budget = alerts[:max(budget, 0)], budget - len(alerts)
         for i in range(0, len(batch_all), EMBEDS_PER_MESSAGE):
             batch = batch_all[i:i + EMBEDS_PER_MESSAGE]

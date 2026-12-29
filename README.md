@@ -1,6 +1,6 @@
 # PokeCanada restock bot
 
-Checks Canadian card shops and posts to Discord when a sealed Pokémon product comes back in stock or is newly listed. It only posts alerts. It never adds to cart or buys.
+Checks BC card shops and posts to Discord when a sealed Pokémon product comes back in stock or is newly listed. It only posts alerts. It never adds to cart or buys.
 
 ## 1. Make the Discord webhook
 
@@ -34,6 +34,8 @@ It checks every 5 minutes for as long as it is running. Turn off the GitHub sche
 | `shops` | Shops to watch. Works with Shopify shops: open a collection, add `/products.json` to the address, and if you see data, it works. |
 | `filters` | A title must contain one `include` word and no `exclude` words. |
 | `required_tag` | Optional, per shop. Only watch products with this shop tag. Useful for shops that sell several games. |
+| `required_type` | Optional, per shop. Only watch products of this shop product type, such as `Pokemon Sealed`. |
+| `match_type` | Optional, per shop. Set to `true` to also look for `include` words in the product type, for shops with short titles. |
 | `ping_role_id` | Role to ping, such as `"123456789"`. Leave empty for no pings. |
 | `max_price` | No alerts for products above this price in CAD. Use `0` for no limit. |
 | `cooldown_minutes` | Minimum time between alerts for the same product. |
