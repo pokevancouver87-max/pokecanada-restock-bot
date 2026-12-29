@@ -1,5 +1,5 @@
 {
-  "interval_minutes": 5,
+  "interval_minutes": 10,
   "cooldown_minutes": 60,
   "max_alerts_per_run": 20,
   "max_price": 0,

@@ -25,7 +25,21 @@ Works on a spare PC, Raspberry Pi or small server with Python 3.9 or newer.
 2. Test: `python monitor.py --test`
 3. Run: `python monitor.py --loop`
 
-It checks every 5 minutes for as long as it is running. Turn off the GitHub schedule first (**Actions > Restock check > ... > Disable workflow**) or you will get double alerts.
+It checks every 10 minutes (`interval_minutes` in `config.json`) for as long as it is running. Turn off the GitHub schedule first (**Actions > Restock check > ... > Disable workflow**) or you will get double alerts.
+
+## 2C. Run it on a Google Cloud server
+
+On a Debian server, open the browser SSH window and run:
+
+```
+curl -fsSL https://raw.githubusercontent.com/pokevancouver87-max/pokecanada-restock-bot/main/setup.sh -o setup.sh && sudo bash setup.sh
+```
+
+It asks for the webhook URL (hidden while you paste), sends a test message and starts the bot. The bot restarts itself after a crash or reboot, and picks up changes from this repository every 6 hours. Turn off the GitHub schedule afterwards.
+
+- See what it is doing: `sudo journalctl -u restock-bot -n 40`
+- Pick up changes now: `sudo systemctl restart restock-bot`
+- Stop it: `sudo systemctl disable --now restock-bot`
 
 ## Settings (`config.json`)
 

@@ -10,6 +10,7 @@ Needs Python 3.9+ and nothing else. The webhook URL is read from the
 DISCORD_WEBHOOK_URL environment variable or a local .env file.
 """
 import argparse
+import gzip
 import hashlib
 import json
 import os
@@ -61,9 +62,12 @@ def fetch_products(shop):
     products = []
     for page in range(1, MAX_PAGES + 1):
         url = f"{shop['collection_url'].rstrip('/')}/products.json?limit={PAGE_SIZE}&page={page}"
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "gzip"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            batch = json.load(r)["products"]
+            body = r.read()
+            if r.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+        batch = json.loads(body)["products"]
         products += batch
         if len(batch) < PAGE_SIZE:
             return products, True
