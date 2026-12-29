@@ -1,0 +1,36 @@
+name: Restock check
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Only send a test message
+        type: boolean
+        default: false
+  schedule:
+    - cron: "3-59/10 * * * *"
+permissions:
+  contents: write
+concurrency:
+  group: restock
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Send test message
+        if: ${{ inputs.test }}
+        run: python3 monitor.py --test
+      - name: Check shops
+        if: ${{ !inputs.test }}
+        run: python3 monitor.py
+      - name: Save stock state
+        if: ${{ !cancelled() && !inputs.test }}
+        run: |
+          [ -f state.json ] || exit 0
+          git config user.name "restock-bot"
+          git config user.email "restock-bot@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || { git commit -m "Update stock state"; git push; }
