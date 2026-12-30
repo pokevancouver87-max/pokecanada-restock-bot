@@ -42,7 +42,9 @@ MAIN_HOOK=$HOOK
 [ -n "$MAIN_HOOK" ] || { echo "A restock webhook is needed. Run the script again."; exit 1; }
 ask_hook NEW_PRODUCT_WEBHOOK_URL "New products" ", or just press Enter to skip or keep"
 NEW_HOOK=$HOOK
-( umask 077; printf 'DISCORD_WEBHOOK_URL=%s\nNEW_PRODUCT_WEBHOOK_URL=%s\n' "$MAIN_HOOK" "$NEW_HOOK" > "$ENV_FILE" )
+TOKEN=""
+[ -f "$ENV_FILE" ] && TOKEN=$(sed -n 's/^DISCORD_BOT_TOKEN=//p' "$ENV_FILE")
+( umask 077; printf 'DISCORD_WEBHOOK_URL=%s\nNEW_PRODUCT_WEBHOOK_URL=%s\nDISCORD_BOT_TOKEN=%s\n' "$MAIN_HOOK" "$NEW_HOOK" "$TOKEN" > "$ENV_FILE" )
 chmod 600 "$ENV_FILE"
 
 install -d -o restockbot -g restockbot "$STATE"

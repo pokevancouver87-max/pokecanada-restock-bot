@@ -1,6 +1,6 @@
 # PokeCanada restock bot
 
-Checks BC card shops and posts to Discord when a sealed Pokémon product comes back in stock or is newly listed. It only posts alerts. It never adds to cart or buys.
+Checks Canadian card shops and posts to Discord when a sealed Pokémon product comes back in stock or is newly listed. It only posts alerts. It never adds to cart or buys.
 
 ## 1. Make the Discord webhook
 
@@ -45,6 +45,10 @@ It asks for the webhook URLs (hidden while you paste), sends a test message and 
 - Pick up changes now: `sudo systemctl restart restock-bot`
 - Stop it: `sudo systemctl disable --now restock-bot`
 
+## Province channels
+
+`sudo bash /opt/restock-bot/setup-provinces.sh` asks for a Discord bot token, creates two private channels per province and switches the bot over. It is safe to run again, for example after adding shops, and it never deletes channels. The bot needs these server permissions: View Channels, Manage Channels, Manage Roles, Send Messages, Embed Links, Read Message History, Mention Everyone, Create Public and Private Threads, Send Messages in Threads.
+
 ## Settings (`config.json`)
 
 | Setting | What it does |
@@ -56,6 +60,9 @@ It asks for the webhook URLs (hidden while you paste), sends a test message and 
 | `match_type` | Optional, per shop. Set to `true` to also look for `include` words in the product type, for shops with short titles. |
 | `ping_role_id` | Role to ping, such as `"123456789"`. Leave empty for no pings. |
 | `new_product_role_id` | Role to ping for new products. Leave empty to use `ping_role_id`. |
+| `province` | Per shop, such as `"ON"` or a list. Decides which province channels its alerts go to. Leave out for BC. |
+| `mixed_games` | Optional, per shop. Set to `true` to skip other card games in a shared "sealed" collection. |
+| `seconds_between_requests` | Pause between shop requests. Shopify blocks the server for a while if this is too fast. |
 | `max_price` | No alerts for products above this price in CAD. Use `0` for no limit. |
 | `cooldown_minutes` | Minimum time between alerts for the same product. |
 | `max_alerts_per_run` | Limit per check. Extra alerts wait for the next one. |
