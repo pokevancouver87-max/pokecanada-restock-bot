@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PokeCanada restock bot: watches Shopify shop feeds and posts restocks to Discord.
+"""PokeCanada restock bot: posts restocks and new products from Shopify shops to Discord.
 
   python monitor.py              check every shop once
   python monitor.py --loop       keep checking (interval_minutes in config.json)
@@ -7,9 +7,11 @@
   python monitor.py --test       send one test message to Discord
 
 Needs Python 3.9+ and nothing else. The webhook URL is read from the
-DISCORD_WEBHOOK_URL environment variable or a local .env file.
+DISCORD_WEBHOOK_URL environment variable or a local .env file. Set
+NEW_PRODUCT_WEBHOOK_URL too to post new products in a channel of their own.
 """
 import argparse
+import datetime
 import gzip
 import hashlib
 import json
@@ -27,6 +29,7 @@ USER_AGENT = "PokeCanadaRestockBot/1.0"
 PAGE_SIZE, MAX_PAGES = 250, 16
 MATCH_VERSION = 2  # raise this when the matching rules below change
 EMBEDS_PER_MESSAGE = 10
+NEW_FOR_DAYS = 30  # an unseen product published longer ago than this is not called new
 
 
 def log(msg):
@@ -47,12 +50,12 @@ def save_json(path, data):
     tmp.replace(path)
 
 
-def webhook_url():
-    url = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+def webhook_url(name="DISCORD_WEBHOOK_URL"):
+    url = os.environ.get(name, "").strip()
     env = HERE / ".env"
     if not url and env.exists():
         for line in env.read_text(encoding="utf-8").splitlines():
-            if line.startswith("DISCORD_WEBHOOK_URL="):
+            if line.startswith(name + "="):
                 url = line.split("=", 1)[1].strip().strip("\"'")
     return url
 
@@ -96,13 +99,22 @@ def wanted(product, filters, shop):
     return not has_word(title, filters.get("exclude", []))
 
 
-def stock_prices(product):
+def is_recent(product, now):
+    """False for an old product that only just appeared in the collection we watch."""
+    try:
+        published = datetime.datetime.fromisoformat(product["published_at"].replace("Z", "+00:00"))
+        return now - published.timestamp() < NEW_FOR_DAYS * 86400
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return True
+
+
+def stock_prices(product, in_stock_only=True):
     """Prices of in-stock options, ignoring single packs sold in the same listing as a box."""
     variants = product["variants"]
     if len(variants) > 1:
         variants = [v for v in variants
                     if not re.search(r"(?<!\d[ -])\bpacks?\b", v.get("title") or "", re.I)]
-    return [float(v["price"]) for v in variants if v.get("available")]
+    return [float(v["price"]) for v in variants if v.get("available") or not in_stock_only]
 
 
 def mark_missing(products, seen):
@@ -126,19 +138,36 @@ def find_alerts(shop, products, filters, seen, now, cooldown, max_price=0, learn
         old = seen.get(pid)
         prices = stock_prices(p)
         entry = {"in_stock": bool(prices), "alerted": (old or {}).get("alerted", 0)}
-        # Too expensive to alert on, but still remembered as in stock.
-        affordable = [x for x in prices if not max_price or x <= max_price]
-        if affordable and not (old is None and learn) and not (old and old["in_stock"]):
+        # Too expensive to alert on, but still remembered.
+        under_limit = lambda xs: [x for x in xs if not max_price or x <= max_price]
+        affordable = under_limit(prices)
+        if old is None and not learn and is_recent(p, now):
+            shown = affordable if prices else under_limit(stock_prices(p, in_stock_only=False))
+            if shown:
+                # "alerted" stays 0 while sold out, so the first restock is never held back.
+                entry["alerted"] = int(now) if prices else 0
+                alerts.append({"pid": pid, "entry": entry, "new": True,
+                               "embed": embed(shop, p, shown, True, bool(prices))})
+                continue
+        elif affordable and not (old is None and learn) and not (old and old["in_stock"]):
             if now - entry["alerted"] >= cooldown:
                 entry["alerted"] = int(now)
-                alerts.append({"pid": pid, "entry": entry, "embed": embed(shop, p, affordable, old is None)})
+                alerts.append({"pid": pid, "entry": entry, "new": False,
+                               "embed": embed(shop, p, affordable, False, True)})
                 continue
         if entry != old:
             updates[pid] = entry
     return alerts, updates
 
 
-def embed(shop, p, prices, is_new):
+def stock_status(p, in_stock):
+    if not in_stock:
+        return "Not in stock yet"
+    text = " | ".join([p["title"], *p.get("tags", [])])
+    return "Open for pre-order" if re.search(r"\bpre-?\s?orders?\b", text, re.I) else "In stock"
+
+
+def embed(shop, p, prices, is_new, in_stock):
     parts = urlsplit(shop["collection_url"])
     low, high = min(prices), max(prices)
     price = f"${low:,.2f} CAD" if low == high else f"From ${low:,.2f} CAD"
@@ -146,10 +175,14 @@ def embed(shop, p, prices, is_new):
         "title": p["title"][:250],
         "url": f"{parts.scheme}://{parts.netloc}/products/{p['handle']}",
         "color": 0x3498DB if is_new else 0x2ECC71,
-        "author": {"name": f"{shop['name']} - {'New listing' if is_new else 'Back in stock'}"},
+        "author": {"name": f"{shop['name']} - {'New product' if is_new else 'Back in stock'}"},
         "fields": [{"name": "Price", "value": price, "inline": True}],
         "footer": {"text": "Check price and stock before you buy"},
     }
+    if high <= 0:
+        out["fields"][0]["value"] = "Not shown yet"
+    if is_new:
+        out["fields"].append({"name": "Status", "value": stock_status(p, in_stock), "inline": True})
     images = p.get("images") or []
     if images and images[0].get("src"):
         out["thumbnail"] = {"url": images[0]["src"]}
@@ -183,9 +216,11 @@ def message(embeds, role_id):
     return msg
 
 
-def check_all(config, state, url, dry_run):
+def check_all(config, state, url, dry_run, new_url=""):
     """Check each shop once. Returns False if nothing could be read or a send failed."""
     now, role = time.time(), str(config.get("ping_role_id", "")).strip()
+    new_role = str(config.get("new_product_role_id", "")).strip() or role
+    routes = {False: (url, role), True: (new_url or url, new_role)}
     cooldown = config.get("cooldown_minutes", 60) * 60
     budget = config.get("max_alerts_per_run", 20)
     read_ok = send_ok = 0
@@ -216,18 +251,20 @@ def check_all(config, state, url, dry_run):
         log(f"{shop['name']}: {len(products)} products, {len(alerts)} alerts"
             + (" (new shop or settings: learning current stock)" if learn else ""))
         batch_all, budget = alerts[:max(budget, 0)], budget - len(alerts)
-        for i in range(0, len(batch_all), EMBEDS_PER_MESSAGE):
-            batch = batch_all[i:i + EMBEDS_PER_MESSAGE]
-            if dry_run:
+        for is_new, (hook, ping) in routes.items():
+            group = [a for a in batch_all if a["new"] == is_new]
+            for i in range(0, len(group), EMBEDS_PER_MESSAGE):
+                batch = group[i:i + EMBEDS_PER_MESSAGE]
+                if dry_run:
+                    for a in batch:
+                        log(f"  would alert: {a['embed']['author']['name']}: {a['embed']['title']}")
+                elif send(hook, message([a["embed"] for a in batch], ping)):
+                    send_ok += 1
+                else:
+                    send_failed = True
+                    continue  # state stays unchanged, so these are retried next time
                 for a in batch:
-                    log(f"  would alert: {a['embed']['author']['name']}: {a['embed']['title']}")
-            elif send(url, message([a["embed"] for a in batch], role)):
-                send_ok += 1
-            else:
-                send_failed = True
-                continue  # state stays unchanged, so these are retried next time
-            for a in batch:
-                seen[a["pid"]] = a["entry"]
+                    seen[a["pid"]] = a["entry"]
     return read_ok > 0 and not send_failed
 
 
@@ -239,9 +276,11 @@ def main():
     ap.add_argument("--state", type=Path, default=HERE / "state.json")
     args = ap.parse_args()
     config, url = load_json(args.config), webhook_url()
-    role = str(config.get("ping_role_id", "")).strip()
-    if role and not re.fullmatch(r"\d+", role):
-        sys.exit("ping_role_id must be a numeric Discord role ID, in quotes.")
+    new_url = webhook_url("NEW_PRODUCT_WEBHOOK_URL")
+    for name in ("ping_role_id", "new_product_role_id"):
+        role = str(config.get(name, "")).strip()
+        if role and not re.fullmatch(r"\d+", role):
+            sys.exit(f"{name} must be a numeric Discord role ID, in quotes.")
     if not url and not args.dry_run:
         sys.exit("DISCORD_WEBHOOK_URL is not set. See README.md.")
     if args.test:
@@ -249,7 +288,7 @@ def main():
         sys.exit(0 if ok else 1)
     state = load_json(args.state, {})
     while True:
-        ok = check_all(config, state, url, args.dry_run)
+        ok = check_all(config, state, url, args.dry_run, new_url)
         if not args.dry_run:
             save_json(args.state, state)
         if not args.loop:

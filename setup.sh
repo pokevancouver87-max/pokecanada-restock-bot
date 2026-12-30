@@ -16,14 +16,33 @@ apt-get install -y -qq git python3 ca-certificates >/dev/null
 id restockbot >/dev/null 2>&1 || useradd --system --home-dir "$STATE" --shell /usr/sbin/nologin restockbot
 if [ -d "$APP/.git" ]; then git -C "$APP" pull -q --ff-only; else git clone -q "$REPO" "$APP"; fi
 
-read -rsp "Paste your Discord webhook URL, then press Enter (it stays hidden): " HOOK </dev/tty
-echo
-HOOK=$(printf '%s' "$HOOK" | tr -d '[:space:]')
-if ! [[ "$HOOK" =~ ^https://([a-z]+\.)?(discord|discordapp)\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$ ]]; then
-  echo "That does not look like a Discord webhook URL. Nothing was saved. Run the script again."
-  exit 1
-fi
-( umask 077; printf 'DISCORD_WEBHOOK_URL=%s\n' "$HOOK" > "$ENV_FILE" )
+# Sets HOOK to a pasted webhook, or to the saved one when you just press Enter.
+ask_hook() {
+  local saved=""
+  [ -f "$ENV_FILE" ] && saved=$(sed -n "s/^$1=//p" "$ENV_FILE")
+  read -rsp "$2 webhook URL: paste it and press Enter (it stays hidden)${3:-}: " HOOK </dev/tty
+  echo
+  HOOK=$(printf '%s' "$HOOK" | tr -d '[:space:]')
+  if [ -z "$HOOK" ]; then HOOK=$saved; return; fi
+  if ! [[ "$HOOK" =~ ^https://([a-z]+\.)?(discord|discordapp)\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$ ]]; then
+    echo "That does not look like a Discord webhook URL. Nothing was saved. Run the script again."
+    exit 1
+  fi
+  echo "Sending a test message to Discord..."
+  if ! DISCORD_WEBHOOK_URL="$HOOK" python3 -B "$APP/monitor.py" --test; then
+    echo "The test message failed. Nothing was saved. Check the webhook URL and run the script again."
+    exit 1
+  fi
+}
+
+KEEP=""
+[ -f "$ENV_FILE" ] && KEEP=", or just press Enter to keep the current one"
+ask_hook DISCORD_WEBHOOK_URL "Restock alerts" "$KEEP"
+MAIN_HOOK=$HOOK
+[ -n "$MAIN_HOOK" ] || { echo "A restock webhook is needed. Run the script again."; exit 1; }
+ask_hook NEW_PRODUCT_WEBHOOK_URL "New products" ", or just press Enter to skip or keep"
+NEW_HOOK=$HOOK
+( umask 077; printf 'DISCORD_WEBHOOK_URL=%s\nNEW_PRODUCT_WEBHOOK_URL=%s\n' "$MAIN_HOOK" "$NEW_HOOK" > "$ENV_FILE" )
 chmod 600 "$ENV_FILE"
 
 install -d -o restockbot -g restockbot "$STATE"
@@ -54,12 +73,6 @@ ReadWritePaths=$STATE
 [Install]
 WantedBy=multi-user.target
 UNIT
-
-echo "Sending a test message to Discord..."
-if ! DISCORD_WEBHOOK_URL="$HOOK" python3 -B "$APP/monitor.py" --test; then
-  echo "The test message failed. Check the webhook URL and run the script again."
-  exit 1
-fi
 
 systemctl daemon-reload
 systemctl enable -q restock-bot

@@ -4,6 +4,7 @@
   "max_alerts_per_run": 20,
   "max_price": 0,
   "ping_role_id": "1587578153541435493",
+  "new_product_role_id": "1587632985698476186",
   "filters": {
     "include": ["elite trainer box", "elite trainer boxes", "etb", "booster box", "booster boxes", "booster bundle", "booster display", "ultra-premium", "ultra premium", "upc", "tin", "blister", "collection", "build & battle", "ex box", "ex boxes"],
     "exclude": ["protector", "sleeves", "portfolio", "damaged", "torn", "japanese", "jp", "korean", "chinese", "case", "graded", "psa", "mystery"]

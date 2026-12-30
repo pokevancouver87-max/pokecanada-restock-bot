@@ -8,6 +8,10 @@ In Discord: **#restock-alerts > Edit Channel > Integrations > Webhooks > New Web
 
 Treat that URL like a password: anyone who has it can post in the channel. Never put it in a file you upload. If it leaks, delete the webhook and make a new one.
 
+### New products
+
+A product the bot has not seen before is posted as **New product**, even when it is not in stock yet. When it later comes into stock, it is posted as **Back in stock**. To give new products their own channel, make a second webhook there and save it as `NEW_PRODUCT_WEBHOOK_URL` (`setup.sh` asks for it). Without one, new products go to the restock channel.
+
 ## 2A. Try it on GitHub
 
 1. Create a **public** repository and upload everything here, including the `.github` folder. (Public repositories get free Actions minutes. The webhook stays hidden because it is stored as a secret.)
@@ -35,7 +39,7 @@ On a Debian server, open the browser SSH window and run:
 curl -fsSL https://raw.githubusercontent.com/pokevancouver87-max/pokecanada-restock-bot/main/setup.sh -o setup.sh && sudo bash setup.sh
 ```
 
-It asks for the webhook URL (hidden while you paste), sends a test message and starts the bot. The bot restarts itself after a crash or reboot, and picks up changes from this repository every 6 hours. Turn off the GitHub schedule afterwards.
+It asks for the webhook URLs (hidden while you paste), sends a test message and starts the bot. The bot restarts itself after a crash or reboot, and picks up changes from this repository every 6 hours. Turn off the GitHub schedule afterwards.
 
 - See what it is doing: `sudo journalctl -u restock-bot -n 40`
 - Pick up changes now: `sudo systemctl restart restock-bot`
@@ -51,6 +55,7 @@ It asks for the webhook URL (hidden while you paste), sends a test message and s
 | `required_type` | Optional, per shop. Only watch products of this shop product type, such as `Pokemon Sealed`. |
 | `match_type` | Optional, per shop. Set to `true` to also look for `include` words in the product type, for shops with short titles. |
 | `ping_role_id` | Role to ping, such as `"123456789"`. Leave empty for no pings. |
+| `new_product_role_id` | Role to ping for new products. Leave empty to use `ping_role_id`. |
 | `max_price` | No alerts for products above this price in CAD. Use `0` for no limit. |
 | `cooldown_minutes` | Minimum time between alerts for the same product. |
 | `max_alerts_per_run` | Limit per check. Extra alerts wait for the next one. |
