@@ -16,6 +16,7 @@ from pathlib import Path
 
 from monitor import DISCORD_AGENT, DISCORD_API, HERE, load_json, provinces_of, save_json
 
+WAIT = float(os.environ.get("JOIN_POLL_SECONDS", "5"))
 CATEGORY = "🚨 Province Alerts"
 PROVINCES = {  # code: (words in the role name, channel prefix)
     "BC": ("British Columbia", "bc"), "AB": ("Alberta", "alberta"),
@@ -29,9 +30,10 @@ KINDS = {"restock": ("restocks", "Back-in-stock"), "new": ("new-products", "New 
 VIEW, HISTORY = 1 << 10, 1 << 16
 POST = 1 << 11 | 1 << 14 | 1 << 17  # send, embed links, ping roles
 THREADS = 1 << 35 | 1 << 36 | 1 << 38
+INVITE = VIEW | HISTORY | POST | THREADS | 1 << 4 | 1 << 28  # plus manage channels and roles
 
 
-def api(method, path, body=None):
+def api(method, path, body=None, missing_ok=False):
     headers = {"Authorization": f"Bot {os.environ['DISCORD_BOT_TOKEN'].strip()}",
                "User-Agent": DISCORD_AGENT, "Content-Type": "application/json"}
     data = json.dumps(body).encode() if body is not None else None
@@ -41,6 +43,10 @@ def api(method, path, body=None):
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
+            if missing_ok and e.code in (403, 404):
+                return None
+            if e.code == 401:
+                sys.exit("Discord did not accept that bot token. Copy it again and rerun the script.")
             if e.code != 429:
                 sys.exit(f"Discord refused {method} {path} (HTTP {e.code}): {e.read().decode()[:300]}")
             time.sleep(min(float(e.headers.get("Retry-After") or 2), 60) + 0.5)
@@ -62,6 +68,17 @@ def main():
     config = load_json(args.config)
     guild = config["discord_server_id"]
     bot = api("GET", "/users/@me")["id"]
+    if not api("GET", f"/guilds/{guild}", missing_ok=True):
+        print("\nOpen this link, check the server is right, and click Authorize:\n\n"
+              f"https://discord.com/oauth2/authorize?client_id={bot}&scope=bot&permissions={INVITE}"
+              f"&guild_id={guild}&disable_guild_select=true\n\nWaiting for the bot to join...", flush=True)
+        for _ in range(180):
+            time.sleep(WAIT)
+            if api("GET", f"/guilds/{guild}", missing_ok=True):
+                break
+        else:
+            sys.exit("The bot has not joined yet. Run the script again when it has.")
+        print("The bot has joined.", flush=True)
     roles = api("GET", f"/guilds/{guild}/roles")
     staff = [r["id"] for r in roles if r["name"] in ("Owner", "Admin")]
     role_ids = {}
