@@ -2,7 +2,7 @@
 """Posts in #live-now when a member with the Streamer role goes live on Whatnot.
 
 Runs a small web service on localhost (Caddy puts HTTPS in front of it):
-  POST /discord      Discord slash commands: /connect and /disconnect
+  POST /discord      Discord slash commands (/connect, /disconnect) and the streamer application form
   POST /w/<secret>   Whatnot "show started" and "show ended" events for one streamer
 
 Each streamer's address holds a long random secret, so nobody shares a Whatnot key or password.
@@ -19,13 +19,13 @@ import secrets
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from monitor import DISCORD_AGENT, DISCORD_API, HERE, load_json, save_json
+from apply import Applications
+from discord_api import DiscordError, api, log
+from monitor import HERE, load_json, save_json
 
 MAX_BODY = 64 * 1024
 STALE = 30 * 60         # a start event delayed longer than this is old news
@@ -39,35 +39,6 @@ COMMANDS = [
 ]
 
 
-def log(text):
-    print(text, flush=True)
-
-
-class DiscordError(Exception):
-    def __init__(self, code, text):
-        super().__init__(f"HTTP {code}: {text}")
-        self.code = code
-
-
-def api(method, path, body=None):
-    headers = {"Authorization": f"Bot {os.environ['DISCORD_BOT_TOKEN'].strip()}",
-               "User-Agent": DISCORD_AGENT, "Content-Type": "application/json"}
-    data = json.dumps(body).encode() if body is not None else None
-    for attempt in range(5):
-        try:
-            req = urllib.request.Request(DISCORD_API + path, data, headers, method=method)
-            with urllib.request.urlopen(req, timeout=20) as r:
-                return json.loads(r.read() or b"null")
-        except urllib.error.HTTPError as e:
-            if e.code != 429 and e.code < 500:
-                raise DiscordError(e.code, e.read().decode(errors="replace")[:300])
-            wait = min(float(e.headers.get("Retry-After") or 2 ** attempt), 60)
-        except (urllib.error.URLError, TimeoutError):
-            wait = 2 ** attempt
-        time.sleep(wait)
-    raise DiscordError(0, "Discord did not answer")
-
-
 def find_settings(guild):
     """Looks up the channel and roles by name, so nobody has to copy IDs."""
     def one(kind, items, name):
@@ -76,8 +47,15 @@ def find_settings(guild):
             sys.exit(f"Expected one {kind} called {name}, found {len(found)}. Nothing was changed.")
         return found[0]
     roles, channels = api("GET", f"/guilds/{guild}/roles"), api("GET", f"/guilds/{guild}/channels")
-    return {"channel_id": one("channel", channels, "live-now"), "streamer_role_id": one("role", roles, "Streamer"),
-            "live_role_id": one("role", roles, "Live Now"), "alerts_role_id": one("role", roles, "Stream Alerts")}
+    found = {"channel_id": one("channel", channels, "live-now"), "streamer_role_id": one("role", roles, "Streamer"),
+             "live_role_id": one("role", roles, "Live Now"), "alerts_role_id": one("role", roles, "Stream Alerts"),
+             "admin_role_id": one("role", roles, "Admin"), "apply_channel_id": one("channel", channels, "become-a-streamer"),
+             "admin_channel_id": one("channel", channels, "admin-chat"), "lounge_channel_id": one("channel", channels, "streamer-lounge")}
+    mine = api("GET", f"/guilds/{guild}/members/{api('GET', '/users/@me')['id']}")["roles"]
+    height = {i["id"]: i.get("position", 0) for i in roles}
+    if max((height[i] for i in mine), default=0) <= height[found["streamer_role_id"]]:
+        sys.exit("The bot's role must be above Streamer in Server Settings > Roles. Nothing was changed.")
+    return found
 
 
 def digest(secret):
@@ -241,7 +219,7 @@ class Live:
             self.save()
 
 
-def make_handler(live, verify, jobs):
+def make_handler(live, applications, verify, jobs):
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "live", ""
         timeout = 10
@@ -274,6 +252,12 @@ def make_handler(live, verify, jobs):
                 body = json.loads(raw)
                 if body.get("type") == 1:
                     return self.reply(200, {"type": 1})
+                if body.get("type") in (3, 5):  # a button press or a submitted form
+                    answer, work = applications.handle(body)
+                    self.reply(200, answer)
+                    if work:
+                        threading.Thread(target=attempt, args=(work,), daemon=True).start()
+                    return
                 if body.get("type") != 2:
                     return self.reply(400)
                 return self.reply(200, {"type": 4, "data": {"content": live.command(body), "flags": EPHEMERAL}})
@@ -289,6 +273,13 @@ def make_handler(live, verify, jobs):
             self.reply(204)  # Whatnot waits 5 seconds at most, so the work happens after this
 
     return Handler
+
+
+def attempt(work):
+    try:
+        work()
+    except Exception as e:  # one bad application must not stop the service
+        log(f"Application step failed: {e}")
 
 
 def worker(live, jobs):
@@ -331,7 +322,7 @@ def main():
     guild = config["discord_server_id"]
     if args.find:
         save_json(args.settings, find_settings(guild))
-        log("Found #live-now and the Streamer, Live Now and Stream Alerts roles.")
+        log("Found the channels and roles.")
         return
     app = api("GET", "/applications/@me")
     if args.register:
@@ -340,9 +331,11 @@ def main():
         log("Discord commands are ready: /connect and /disconnect")
         return
     live = Live(load_json(args.settings), guild, args.state, os.environ["LIVE_BASE_URL"])
+    applications = Applications(live.s, guild, app["id"], args.state.with_name("applications.json"))
+    attempt(applications.panel)
     jobs = queue.Queue()
     threading.Thread(target=worker, args=(live, jobs), daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, discord_verifier(app["verify_key"]), jobs))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, applications, discord_verifier(app["verify_key"]), jobs))
     server.daemon_threads = True
 
     def tidy_forever():
