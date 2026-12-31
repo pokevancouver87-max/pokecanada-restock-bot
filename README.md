@@ -70,3 +70,6 @@ It asks for the webhook URLs (hidden while you paste), sends a test message and 
 Preview without posting: `python monitor.py --dry-run`
 
 Check each shop's terms, or ask them first, and keep the interval at 5 minutes or more.
+
+## Whatnot live alerts
+`live.py` posts in #live-now when a member with the Streamer role goes live on Whatnot, and gives them the Live Now role until the show ends. Set it up with `sudo bash /opt/restock-bot/setup-live.sh`. Streamers run `/connect` once and add their private link in Whatnot under Seller Hub > Seller API > Webhooks. No keys or passwords are shared. Status: `sudo journalctl -u restock-live -n 40`.
