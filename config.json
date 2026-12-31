@@ -11,6 +11,7 @@
   },
   "seconds_between_requests": 6,
   "discord_server_id": "1549514182620086442",
+  "streamer_lounge_id": "1588001816094834829",
   "bc_channels": {
     "restock": "1587570899022774434",
     "new": "1587633206717452400"

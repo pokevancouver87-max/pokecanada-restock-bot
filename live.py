@@ -39,7 +39,7 @@ COMMANDS = [
 ]
 
 
-def find_settings(guild):
+def find_settings(guild, lounge):
     """Looks up the channel and roles by name, so nobody has to copy IDs."""
     def one(kind, items, name):
         found = [i["id"] for i in items if i["name"] == name or i["name"].endswith(name) and not i["name"][0].isalnum()]
@@ -50,7 +50,7 @@ def find_settings(guild):
     found = {"channel_id": one("channel", channels, "live-now"), "streamer_role_id": one("role", roles, "Streamer"),
              "live_role_id": one("role", roles, "Live Now"), "alerts_role_id": one("role", roles, "Stream Alerts"),
              "admin_role_id": one("role", roles, "Admin"), "apply_channel_id": one("channel", channels, "become-a-streamer"),
-             "admin_channel_id": one("channel", channels, "admin-chat"), "lounge_channel_id": one("channel", channels, "streamer-lounge")}
+             "admin_channel_id": one("channel", channels, "admin-chat"), "lounge_channel_id": lounge}  # private, so the bot can't look it up
     mine = api("GET", f"/guilds/{guild}/members/{api('GET', '/users/@me')['id']}")["roles"]
     height = {i["id"]: i.get("position", 0) for i in roles}
     if max((height[i] for i in mine), default=0) <= height[found["streamer_role_id"]]:
@@ -321,7 +321,7 @@ def main():
     config = load_json(args.config)
     guild = config["discord_server_id"]
     if args.find:
-        save_json(args.settings, find_settings(guild))
+        save_json(args.settings, find_settings(guild, config["streamer_lounge_id"]))
         log("Found the channels and roles.")
         return
     app = api("GET", "/applications/@me")
