@@ -105,14 +105,15 @@ class Applications:
 
     def submit(self, user, answers, token):
         fields = [{"name": label, "value": plain(answers[key])} for key, label, *_ in QUESTIONS if answers.get(key)]
+        admins = self.s["admin_role_id"]
         name = WHATNOT_NAME.fullmatch(answers.get("whatnot", ""))
         if name:
             fields.insert(1, {"name": "Whatnot profile", "value": f"https://www.whatnot.com/user/{name[1]}"})
         try:
             api("POST", f"/channels/{self.s['admin_channel_id']}/messages", {
-                "content": f"🎥 **New streamer application** from <@{user}>\nCheck their past shows and reviews before approving.",
+                "content": f"<@&{admins}> 🎥 **New streamer application** from <@{user}>\nCheck their past shows and reviews before approving.",
                 "embeds": [{"color": 0xE03131, "fields": fields, "timestamp": datetime.now(timezone.utc).isoformat()}],
-                "allowed_mentions": {"parse": []},
+                "allowed_mentions": {"parse": [], "roles": [admins]},
                 "components": [{"type": 1, "components": [
                     {"type": 2, "style": 3, "label": "Approve", "custom_id": f"approve:{user}"},
                     {"type": 2, "style": 4, "label": "Decline", "custom_id": f"decline:{user}"}]}]})
