@@ -2,7 +2,7 @@
 """Posts in #live-now when a member with the Streamer role goes live on Whatnot.
 
 Runs a small web service on localhost (Caddy puts HTTPS in front of it):
-  POST /discord      Discord slash commands (/connect, /disconnect) and the streamer application form
+  POST /discord      Discord slash commands (/connect, /disconnect) the streamer application form and drop reports
   POST /w/<secret>   Whatnot "show started" and "show ended" events for one streamer
 
 Each streamer's address holds a long random secret, so nobody shares a Whatnot key or password.
@@ -25,6 +25,7 @@ from pathlib import Path
 
 from apply import Applications
 from discord_api import DiscordError, api, log
+from drops import Drops
 from monitor import HERE, load_json, save_json
 
 MAX_BODY = 64 * 1024
@@ -50,7 +51,9 @@ def find_settings(guild, lounge):
     found = {"channel_id": one("channel", channels, "live-now"), "streamer_role_id": one("role", roles, "Streamer"),
              "live_role_id": one("role", roles, "Live Now"), "alerts_role_id": one("role", roles, "Stream Alerts"),
              "admin_role_id": one("role", roles, "Admin"), "apply_channel_id": one("channel", channels, "become-a-streamer"),
-             "admin_channel_id": one("channel", channels, "admin-chat"), "lounge_channel_id": lounge}  # private, so the bot can't look it up
+             "admin_channel_id": one("channel", channels, "admin-chat"), "lounge_channel_id": lounge,  # private, so the bot can't look it up
+             "drops_channel_id": one("channel", channels, "pokemon-center-drops"),
+             "drops_role_id": one("role", roles, "Pokémon Center Drops")}
     mine = api("GET", f"/guilds/{guild}/members/{api('GET', '/users/@me')['id']}")["roles"]
     height = {i["id"]: i.get("position", 0) for i in roles}
     if max((height[i] for i in mine), default=0) <= height[found["streamer_role_id"]]:
@@ -219,7 +222,7 @@ class Live:
             self.save()
 
 
-def make_handler(live, applications, verify, jobs):
+def make_handler(live, applications, drops, verify, jobs):
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "live", ""
         timeout = 10
@@ -253,7 +256,8 @@ def make_handler(live, applications, verify, jobs):
                 if body.get("type") == 1:
                     return self.reply(200, {"type": 1})
                 if body.get("type") in (3, 5):  # a button press or a submitted form
-                    answer, work = applications.handle(body)
+                    part = drops if str((body.get("data") or {}).get("custom_id")).startswith("pc-") else applications
+                    answer, work = part.handle(body)
                     self.reply(200, answer)
                     if work:
                         threading.Thread(target=attempt, args=(work,), daemon=True).start()
@@ -278,8 +282,8 @@ def make_handler(live, applications, verify, jobs):
 def attempt(work):
     try:
         work()
-    except Exception as e:  # one bad application must not stop the service
-        log(f"Application step failed: {e}")
+    except Exception as e:  # one bad button press must not stop the service
+        log(f"Button step failed: {e}")
 
 
 def worker(live, jobs):
@@ -333,14 +337,17 @@ def main():
     live = Live(load_json(args.settings), guild, args.state, os.environ["LIVE_BASE_URL"])
     applications = Applications(live.s, guild, app["id"], args.state.with_name("applications.json"))
     attempt(applications.panel)
+    drops = Drops(live.s, guild, app["id"], args.state.with_name("drops.json"))
+    attempt(drops.panel)
     jobs = queue.Queue()
     threading.Thread(target=worker, args=(live, jobs), daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, applications, discord_verifier(app["verify_key"]), jobs))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(live, applications, drops, discord_verifier(app["verify_key"]), jobs))
     server.daemon_threads = True
 
     def tidy_forever():
         while True:
             live.tidy()
+            attempt(drops.tidy)
             time.sleep(900)
     threading.Thread(target=tidy_forever, daemon=True).start()
     log("Live alerts are running.")

@@ -139,10 +139,10 @@ class Applications:
                     api("POST", hook, {"content": f"I couldn't give <@{user}> the Streamer role. {why}",
                                        "flags": EPHEMERAL, "allowed_mentions": {"parse": []}})
                     return
-            text = (f"You're in! 🎉 Head to <#{self.s['lounge_channel_id']}> in PokeCanada Community and follow the pinned guide "
+            text = (f"You're in! 🎉 Head to <#{self.s['lounge_channel_id']}> in PokeCanada and follow the pinned guide "
                     "to turn on your live alerts.")
         else:
-            text = ("Thanks for applying to stream with PokeCanada Community! We can't add you as a streamer right now, "
+            text = ("Thanks for applying to stream with PokeCanada! We can't add you as a streamer right now, "
                     "but you're welcome to apply again in 30 days.")
         self.mark(user, None if left else "approved" if choice == "approve" else "declined")
         note = "They have left the server." if left else self.tell(user, text)

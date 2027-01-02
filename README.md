@@ -79,3 +79,6 @@ Check each shop's terms, or ask them first, and keep the interval at 5 minutes o
 
 ## Manitoba TCG
 `manitobatcg.py` reads manitobatcg.com, which is not a Shopify store. It uses only the sitemap and product pages that their robots.txt allows, opens changed pages only, and keeps its notes in `manitobatcg.json` next to the state file. The first 10 or so passes are silent while it learns the starting list in `manitobatcg-pages.txt`.
+
+## Pokemon Center drops
+`drops.py` lets members report a queue with a button in #pokemon-center-drops. Streamer and admin reports go out straight away, and others need a second member within 10 minutes. It never opens the Pokemon Center website, because their terms do not allow bots. It runs inside the live alerts service.
