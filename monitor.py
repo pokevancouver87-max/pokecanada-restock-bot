@@ -28,6 +28,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import manitobatcg
+
 HERE = Path(__file__).resolve().parent
 USER_AGENT = "PokeCanadaRestockBot/1.0"
 DISCORD_API = os.environ.get("DISCORD_API", "https://discord.com/api/v10")
@@ -104,6 +106,18 @@ def fetch_products(shop, gap=1):
         if len(batch) < PAGE_SIZE:
             return products, True
     return products, False
+
+
+def read_shop(shop, gap, cache_dir, dry_run):
+    if shop.get("reader") != "manitobatcg":
+        return fetch_products(shop, gap)
+    path = Path(cache_dir) / "manitobatcg.json"
+    cache = load_json(path, {})
+    try:
+        return manitobatcg.fetch(shop["collection_url"], USER_AGENT, cache, wait_turn, log)
+    finally:
+        if cache and not dry_run:
+            save_json(path, cache)
 
 
 def has_word(title, words):
@@ -203,7 +217,7 @@ def embed(shop, p, prices, is_new, in_stock):
     price = f"${low:,.2f} CAD" if low == high else f"From ${low:,.2f} CAD"
     out = {
         "title": p["title"][:250],
-        "url": f"{parts.scheme}://{parts.netloc}/products/{p['handle']}",
+        "url": p.get("url") or f"{parts.scheme}://{parts.netloc}/products/{p['handle']}",
         "color": 0x3498DB if is_new else 0x2ECC71,
         "author": {"name": f"{shop['name']} - {'New product' if is_new else 'Back in stock'}"},
         "fields": [{"name": "Price", "value": price, "inline": True}],
@@ -262,7 +276,7 @@ def targets(shop, is_new, url, new_url, channels, token):
     return [(new_url or url, "")] if is_new else [(url, "")]
 
 
-def check_all(config, state, url, dry_run, new_url="", channels=None, token="", save=lambda: None):
+def check_all(config, state, url, dry_run, new_url="", channels=None, token="", save=lambda: None, cache_dir=HERE):
     """Check each shop once. Returns False if nothing could be read or a send failed."""
     now, role = time.time(), str(config.get("ping_role_id", "")).strip()
     new_role = str(config.get("new_product_role_id", "")).strip() or role
@@ -280,7 +294,11 @@ def check_all(config, state, url, dry_run, new_url="", channels=None, token="", 
     random.shuffle(shops)  # so an early stop does not always miss the same shops
     for shop in shops:
         try:
-            products, complete = fetch_products(shop, gap)
+            products, complete = read_shop(shop, gap, cache_dir, dry_run)
+        except manitobatcg.Learning as e:
+            log(f"{shop['name']}: {e}")
+            read_ok += 1
+            continue
         except RateLimited:
             log(f"{shop['name']}: too many requests, stopping this pass early")
             return False
@@ -352,7 +370,7 @@ def main():
     while True:
         started = time.monotonic()
         save = lambda: save_json(args.state, state)
-        ok = check_all(config, state, url, args.dry_run, new_url, channels, token, save)
+        ok = check_all(config, state, url, args.dry_run, new_url, channels, token, save, args.state.parent)
         if not args.dry_run:
             save()
         if not args.loop:

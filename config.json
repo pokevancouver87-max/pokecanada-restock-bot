@@ -42,6 +42,7 @@
     {"name": "Red Claw Gaming (Edmonton)", "collection_url": "https://redclawgaming.com/collections/pokemon-1", "province": "AB"},
     {"name": "203 Collectibles (Edmonton)", "collection_url": "https://203collectibles.com/collections/pokemon-sealed", "province": "AB"},
     {"name": "ToonTownHobbies (Saskatoon)", "collection_url": "https://toontownhobbies.com/collections/sealed-pokemon-cards", "province": "SK"},
+    {"name": "Manitoba TCG (Winnipeg)", "collection_url": "https://www.manitobatcg.com", "reader": "manitobatcg", "province": "MB"},
     {"name": "Fusion Gaming (Winnipeg)", "collection_url": "https://fusiongamingonline.com/collections/pokemon-all-sealed", "province": "MB"},
     {"name": "A Muse N Games (Winnipeg)", "collection_url": "https://amusengames.ca/collections/pokemon-tcg", "province": "MB"},
     {"name": "GameKnight (Winnipeg)", "collection_url": "https://gameknight.ca/collections/pokemon", "province": "MB"},

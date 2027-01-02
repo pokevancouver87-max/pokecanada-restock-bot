@@ -76,3 +76,6 @@ Check each shop's terms, or ask them first, and keep the interval at 5 minutes o
 
 ## Streamer applications
 `apply.py` adds an Apply button in #become-a-streamer with a short form. Answers go to #admin-chat, where admins press Approve or Decline. Only who applied, when, and the outcome is stored. It runs inside the live alerts service, and the bot role must sit above Streamer.
+
+## Manitoba TCG
+`manitobatcg.py` reads manitobatcg.com, which is not a Shopify store. It uses only the sitemap and product pages that their robots.txt allows, opens changed pages only, and keeps its notes in `manitobatcg.json` next to the state file. The first 10 or so passes are silent while it learns the starting list in `manitobatcg-pages.txt`.
